@@ -27,7 +27,6 @@ from ._compat import cached_property
 from ._exceptions import APIStatusError
 from ._models import SecurityOptions
 from ._base_client import (
-    DEFAULT_MAX_RETRIES,
     AuthLocations,
     SchemeCredentials,
     SyncAPIClient,
@@ -94,12 +93,16 @@ class Galaxy(SyncAPIClient):
         environment: Literal["production", "void"] | NotGiven = not_given,
         base_url: str | httpx.URL | None | NotGiven = not_given,
         timeout: float | Timeout | None | NotGiven = not_given,
-        max_retries: int = DEFAULT_MAX_RETRIES,
-        default_headers: Mapping[str, str] | None = None,
+        max_retries: int | NotGiven = not_given,
+        default_headers: Mapping[str, str | Omit] | None = None,
         default_query: Mapping[str, object] | None = None,
         # Configure a custom httpx client.
         # We provide a `DefaultHttpxClient` class that you can pass to retain the default values we use for `limits` & `timeout`.
         # The SDK follows redirects itself, whatever the client's `follow_redirects` says.
+        # `send` is called with `stream=True` and returns a response whose body is not read yet: a `send` override
+        # that reads `.text` or `.json()` fails every request with an `APIConnectionError` caused by
+        # `httpx.ResponseNotRead`. To log or inspect traffic, pass
+        # `event_hooks={"response": [...]}` and read only the status and headers there.
         # See the [httpx documentation](https://www.python-httpx.org/api/#client) for more details.
         http_client: httpx.Client | None = None,
         # Enable or disable schema validation for data returned by the API.
@@ -181,7 +184,9 @@ class Galaxy(SyncAPIClient):
                 colon = line.find(":")
                 if colon >= 0:
                     parsed[line[:colon].strip()] = line[colon + 1 :].strip()
-            default_headers = {**parsed, **(default_headers if is_mapping_t(default_headers) else {})}
+            given = default_headers if is_mapping_t(default_headers) else {}
+            given_names = {name.lower() for name in given}
+            default_headers = {**{k: v for k, v in parsed.items() if k.lower() not in given_names}, **given}
         super().__init__(
             version=__version__,
             base_url=base_url,
@@ -279,6 +284,13 @@ class Galaxy(SyncAPIClient):
             headers=frozenset({"authorization", "x-api-key"}),
             query=frozenset({"api_key"}),
             cookies=frozenset({"api_key"}),
+            scheme_headers={
+                "basicAuth": frozenset({"authorization"}),
+                "bearerAuth": frozenset({"authorization"}),
+                "apiKeyHeader": frozenset({"x-api-key"}),
+                "oAuth2": frozenset({"authorization"}),
+                "openIdConnect": frozenset({"authorization"}),
+            },
         )
 
     @property
@@ -349,13 +361,9 @@ class Galaxy(SyncAPIClient):
         params: Mapping[str, object],
         cookies: Mapping[str, str],
     ) -> None:
-        if headers.get("Authorization"):
+        if self._header_given("Authorization", headers, custom_headers):
             return
-        if isinstance(custom_headers.get("Authorization"), Omit):
-            return
-        if headers.get("X-API-Key"):
-            return
-        if isinstance(custom_headers.get("X-API-Key"), Omit):
+        if self._header_given("X-API-Key", headers, custom_headers):
             return
         if params.get("api_key") is not None:
             return
@@ -382,8 +390,8 @@ class Galaxy(SyncAPIClient):
         timeout: float | Timeout | None | NotGiven = not_given,
         http_client: httpx.Client | None = None,
         max_retries: int | NotGiven = not_given,
-        default_headers: Mapping[str, str] | None = None,
-        set_default_headers: Mapping[str, str] | None = None,
+        default_headers: Mapping[str, str | Omit] | None = None,
+        set_default_headers: Mapping[str, str | Omit] | None = None,
         default_query: Mapping[str, object] | None = None,
         set_default_query: Mapping[str, object] | None = None,
         _extra_kwargs: Mapping[str, Any] = {},
@@ -395,7 +403,8 @@ class Galaxy(SyncAPIClient):
             raise ValueError("The `default_query` and `set_default_query` arguments are mutually exclusive")
         headers = self._custom_headers
         if default_headers is not None:
-            headers = {**headers, **default_headers}
+            replaced = {name.lower() for name in default_headers}
+            headers = {**{k: v for k, v in headers.items() if k.lower() not in replaced}, **default_headers}
         elif set_default_headers is not None:
             headers = set_default_headers
         params = self._custom_query
@@ -422,7 +431,9 @@ class Galaxy(SyncAPIClient):
             base_url=copied_base_url,
             timeout=self.timeout if isinstance(timeout, NotGiven) else timeout,
             http_client=http_client,
-            max_retries=max_retries if is_given(max_retries) else self.max_retries,
+            max_retries=max_retries
+            if is_given(max_retries)
+            else (self.max_retries if self._max_retries_given else not_given),
             default_headers=headers,
             default_query=params,
             _strict_response_validation=self._strict_response_validation,
@@ -481,12 +492,16 @@ class AsyncGalaxy(AsyncAPIClient):
         environment: Literal["production", "void"] | NotGiven = not_given,
         base_url: str | httpx.URL | None | NotGiven = not_given,
         timeout: float | Timeout | None | NotGiven = not_given,
-        max_retries: int = DEFAULT_MAX_RETRIES,
-        default_headers: Mapping[str, str] | None = None,
+        max_retries: int | NotGiven = not_given,
+        default_headers: Mapping[str, str | Omit] | None = None,
         default_query: Mapping[str, object] | None = None,
         # Configure a custom httpx client.
         # We provide a `DefaultAsyncHttpxClient` class that you can pass to retain the default values we use for `limits` & `timeout`.
         # The SDK follows redirects itself, whatever the client's `follow_redirects` says.
+        # `send` is called with `stream=True` and returns a response whose body is not read yet: a `send` override
+        # that reads `.text` or `.json()` fails every request with an `APIConnectionError` caused by
+        # `httpx.ResponseNotRead`. To log or inspect traffic, pass
+        # `event_hooks={"response": [...]}` and read only the status and headers there.
         # See the [httpx documentation](https://www.python-httpx.org/api/#asyncclient) for more details.
         http_client: httpx.AsyncClient | None = None,
         # Enable or disable schema validation for data returned by the API.
@@ -568,7 +583,9 @@ class AsyncGalaxy(AsyncAPIClient):
                 colon = line.find(":")
                 if colon >= 0:
                     parsed[line[:colon].strip()] = line[colon + 1 :].strip()
-            default_headers = {**parsed, **(default_headers if is_mapping_t(default_headers) else {})}
+            given = default_headers if is_mapping_t(default_headers) else {}
+            given_names = {name.lower() for name in given}
+            default_headers = {**{k: v for k, v in parsed.items() if k.lower() not in given_names}, **given}
         super().__init__(
             version=__version__,
             base_url=base_url,
@@ -666,6 +683,13 @@ class AsyncGalaxy(AsyncAPIClient):
             headers=frozenset({"authorization", "x-api-key"}),
             query=frozenset({"api_key"}),
             cookies=frozenset({"api_key"}),
+            scheme_headers={
+                "basicAuth": frozenset({"authorization"}),
+                "bearerAuth": frozenset({"authorization"}),
+                "apiKeyHeader": frozenset({"x-api-key"}),
+                "oAuth2": frozenset({"authorization"}),
+                "openIdConnect": frozenset({"authorization"}),
+            },
         )
 
     @property
@@ -736,13 +760,9 @@ class AsyncGalaxy(AsyncAPIClient):
         params: Mapping[str, object],
         cookies: Mapping[str, str],
     ) -> None:
-        if headers.get("Authorization"):
+        if self._header_given("Authorization", headers, custom_headers):
             return
-        if isinstance(custom_headers.get("Authorization"), Omit):
-            return
-        if headers.get("X-API-Key"):
-            return
-        if isinstance(custom_headers.get("X-API-Key"), Omit):
+        if self._header_given("X-API-Key", headers, custom_headers):
             return
         if params.get("api_key") is not None:
             return
@@ -769,8 +789,8 @@ class AsyncGalaxy(AsyncAPIClient):
         timeout: float | Timeout | None | NotGiven = not_given,
         http_client: httpx.AsyncClient | None = None,
         max_retries: int | NotGiven = not_given,
-        default_headers: Mapping[str, str] | None = None,
-        set_default_headers: Mapping[str, str] | None = None,
+        default_headers: Mapping[str, str | Omit] | None = None,
+        set_default_headers: Mapping[str, str | Omit] | None = None,
         default_query: Mapping[str, object] | None = None,
         set_default_query: Mapping[str, object] | None = None,
         _extra_kwargs: Mapping[str, Any] = {},
@@ -782,7 +802,8 @@ class AsyncGalaxy(AsyncAPIClient):
             raise ValueError("The `default_query` and `set_default_query` arguments are mutually exclusive")
         headers = self._custom_headers
         if default_headers is not None:
-            headers = {**headers, **default_headers}
+            replaced = {name.lower() for name in default_headers}
+            headers = {**{k: v for k, v in headers.items() if k.lower() not in replaced}, **default_headers}
         elif set_default_headers is not None:
             headers = set_default_headers
         params = self._custom_query
@@ -809,7 +830,9 @@ class AsyncGalaxy(AsyncAPIClient):
             base_url=copied_base_url,
             timeout=self.timeout if isinstance(timeout, NotGiven) else timeout,
             http_client=http_client,
-            max_retries=max_retries if is_given(max_retries) else self.max_retries,
+            max_retries=max_retries
+            if is_given(max_retries)
+            else (self.max_retries if self._max_retries_given else not_given),
             default_headers=headers,
             default_query=params,
             _strict_response_validation=self._strict_response_validation,

@@ -50,6 +50,7 @@ class PlanetsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> PlanetListResponse:
         """
         It's easy to say you know them all, but do you really? Retrieve all the planets and check whether you missed one.
@@ -61,6 +62,7 @@ class PlanetsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             PlanetListResponse: OK
@@ -80,6 +82,7 @@ class PlanetsResource(SyncAPIResource):
                 extra_query=extra_query,
                 extra_body=extra_body,
                 timeout=timeout,
+                max_retries=max_retries,
                 query=maybe_transform({"limit": limit, "offset": offset}, planet_list_params.PlanetListParams),
             ),
             cast_to=PlanetListResponse,
@@ -107,6 +110,7 @@ class PlanetsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Planet:
         """
         Time to play god and create a new planet. What do you think? Ah, don't think too much. What could go wrong anyway?
@@ -129,6 +133,7 @@ class PlanetsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Planet: Created
@@ -161,7 +166,11 @@ class PlanetsResource(SyncAPIResource):
                 planet_create_params.PlanetCreateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Planet,
         )
@@ -176,6 +185,7 @@ class PlanetsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Planet:
         """
         You'll better learn a little bit more about the planets. It might come in handy once space travel is available for everyone.
@@ -186,6 +196,7 @@ class PlanetsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Planet: Planet Found
@@ -202,7 +213,11 @@ class PlanetsResource(SyncAPIResource):
         return self._get(
             path_template("/planets/{planetId}", **{"planetId": planet_id}),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Planet,
         )
@@ -230,6 +245,7 @@ class PlanetsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Planet:
         """
         Sometimes you make mistakes, that's fine. No worries, you can update all planets.
@@ -253,6 +269,7 @@ class PlanetsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Planet: Planet updated successfully
@@ -288,7 +305,11 @@ class PlanetsResource(SyncAPIResource):
                 planet_update_params.PlanetUpdateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Planet,
         )
@@ -303,6 +324,7 @@ class PlanetsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> None:
         """
         This endpoint was used to delete planets. Unfortunately, that caused a lot of trouble for planets with life. So, this endpoint is now deprecated and should not be used anymore.
@@ -313,6 +335,7 @@ class PlanetsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             No Content
@@ -330,7 +353,11 @@ class PlanetsResource(SyncAPIResource):
         return self._delete(
             path_template("/planets/{planetId}", **{"planetId": planet_id}),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=NoneType,
         )
@@ -346,6 +373,7 @@ class PlanetsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> PlanetUploadImageResponse:
         """
         Got a crazy good photo of a planet? Share it with the world!
@@ -357,6 +385,7 @@ class PlanetsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             PlanetUploadImageResponse: Image uploaded
@@ -383,7 +412,11 @@ class PlanetsResource(SyncAPIResource):
             body=maybe_transform(body, planet_upload_image_params.PlanetUploadImageParams),
             files=files,
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=PlanetUploadImageResponse,
         )
@@ -409,6 +442,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> PlanetListResponse:
         """
         It's easy to say you know them all, but do you really? Retrieve all the planets and check whether you missed one.
@@ -420,6 +454,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             PlanetListResponse: OK
@@ -439,6 +474,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
                 extra_query=extra_query,
                 extra_body=extra_body,
                 timeout=timeout,
+                max_retries=max_retries,
                 query=await async_maybe_transform(
                     {"limit": limit, "offset": offset}, planet_list_params.PlanetListParams
                 ),
@@ -468,6 +504,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Planet:
         """
         Time to play god and create a new planet. What do you think? Ah, don't think too much. What could go wrong anyway?
@@ -490,6 +527,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Planet: Created
@@ -522,7 +560,11 @@ class AsyncPlanetsResource(AsyncAPIResource):
                 planet_create_params.PlanetCreateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Planet,
         )
@@ -537,6 +579,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Planet:
         """
         You'll better learn a little bit more about the planets. It might come in handy once space travel is available for everyone.
@@ -547,6 +590,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Planet: Planet Found
@@ -563,7 +607,11 @@ class AsyncPlanetsResource(AsyncAPIResource):
         return await self._get(
             path_template("/planets/{planetId}", **{"planetId": planet_id}),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Planet,
         )
@@ -591,6 +639,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Planet:
         """
         Sometimes you make mistakes, that's fine. No worries, you can update all planets.
@@ -614,6 +663,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Planet: Planet updated successfully
@@ -649,7 +699,11 @@ class AsyncPlanetsResource(AsyncAPIResource):
                 planet_update_params.PlanetUpdateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Planet,
         )
@@ -664,6 +718,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> None:
         """
         This endpoint was used to delete planets. Unfortunately, that caused a lot of trouble for planets with life. So, this endpoint is now deprecated and should not be used anymore.
@@ -674,6 +729,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             No Content
@@ -691,7 +747,11 @@ class AsyncPlanetsResource(AsyncAPIResource):
         return await self._delete(
             path_template("/planets/{planetId}", **{"planetId": planet_id}),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=NoneType,
         )
@@ -707,6 +767,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> PlanetUploadImageResponse:
         """
         Got a crazy good photo of a planet? Share it with the world!
@@ -718,6 +779,7 @@ class AsyncPlanetsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             PlanetUploadImageResponse: Image uploaded
@@ -744,7 +806,11 @@ class AsyncPlanetsResource(AsyncAPIResource):
             body=await async_maybe_transform(body, planet_upload_image_params.PlanetUploadImageParams),
             files=files,
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=PlanetUploadImageResponse,
         )

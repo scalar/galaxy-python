@@ -59,6 +59,7 @@ class CelestialBodiesResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> CelestialBodyCreateResponse: ...
 
     @overload
@@ -76,6 +77,7 @@ class CelestialBodiesResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> CelestialBodyCreateResponse: ...
 
     def create(
@@ -106,6 +108,7 @@ class CelestialBodiesResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> CelestialBodyCreateResponse:
         """
         Stars, moons, comets, the occasional rogue asteroid — if it glows or drifts through the void, you can add it here.
@@ -130,6 +133,7 @@ class CelestialBodiesResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             CelestialBodyCreateResponse: Celestial body created
@@ -164,7 +168,11 @@ class CelestialBodiesResource(SyncAPIResource):
                 celestial_body_create_params.CelestialBodyCreateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=CelestialBodyCreateResponse,
         )
@@ -202,6 +210,7 @@ class AsyncCelestialBodiesResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> CelestialBodyCreateResponse: ...
 
     @overload
@@ -219,6 +228,7 @@ class AsyncCelestialBodiesResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> CelestialBodyCreateResponse: ...
 
     async def create(
@@ -249,6 +259,7 @@ class AsyncCelestialBodiesResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> CelestialBodyCreateResponse:
         """
         Stars, moons, comets, the occasional rogue asteroid — if it glows or drifts through the void, you can add it here.
@@ -273,6 +284,7 @@ class AsyncCelestialBodiesResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             CelestialBodyCreateResponse: Celestial body created
@@ -307,7 +319,11 @@ class AsyncCelestialBodiesResource(AsyncAPIResource):
                 celestial_body_create_params.CelestialBodyCreateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=CelestialBodyCreateResponse,
         )

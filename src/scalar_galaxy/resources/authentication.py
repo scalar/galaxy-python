@@ -43,6 +43,7 @@ class AuthenticationResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> User:
         """
         Time to create a user account, eh?
@@ -55,6 +56,7 @@ class AuthenticationResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             User: User account created successfully
@@ -79,7 +81,11 @@ class AuthenticationResource(SyncAPIResource):
                 authentication_create_user_params.AuthenticationCreateUserParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=User,
         )
@@ -95,6 +101,7 @@ class AuthenticationResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> AuthenticationCreateTokenResponse:
         """
         Yeah, this is the boring security stuff. Just get your super secret token and move on.
@@ -106,6 +113,7 @@ class AuthenticationResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             AuthenticationCreateTokenResponse: Token Created
@@ -128,7 +136,11 @@ class AuthenticationResource(SyncAPIResource):
                 authentication_create_token_params.AuthenticationCreateTokenParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=AuthenticationCreateTokenResponse,
         )
@@ -142,6 +154,7 @@ class AuthenticationResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> User:
         """
         Find yourself they say. That's what you can do here.
@@ -151,6 +164,7 @@ class AuthenticationResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             User: Authenticated user information retrieved successfully
@@ -163,7 +177,11 @@ class AuthenticationResource(SyncAPIResource):
         return self._get(
             "/me",
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=User,
         )
@@ -190,6 +208,7 @@ class AsyncAuthenticationResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> User:
         """
         Time to create a user account, eh?
@@ -202,6 +221,7 @@ class AsyncAuthenticationResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             User: User account created successfully
@@ -226,7 +246,11 @@ class AsyncAuthenticationResource(AsyncAPIResource):
                 authentication_create_user_params.AuthenticationCreateUserParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=User,
         )
@@ -242,6 +266,7 @@ class AsyncAuthenticationResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> AuthenticationCreateTokenResponse:
         """
         Yeah, this is the boring security stuff. Just get your super secret token and move on.
@@ -253,6 +278,7 @@ class AsyncAuthenticationResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             AuthenticationCreateTokenResponse: Token Created
@@ -275,7 +301,11 @@ class AsyncAuthenticationResource(AsyncAPIResource):
                 authentication_create_token_params.AuthenticationCreateTokenParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=AuthenticationCreateTokenResponse,
         )
@@ -289,6 +319,7 @@ class AsyncAuthenticationResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> User:
         """
         Find yourself they say. That's what you can do here.
@@ -298,6 +329,7 @@ class AsyncAuthenticationResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             User: Authenticated user information retrieved successfully
@@ -310,7 +342,11 @@ class AsyncAuthenticationResource(AsyncAPIResource):
         return await self._get(
             "/me",
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=User,
         )
