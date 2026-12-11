@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from . import (
+    celestial_body,
     planet,
     new_planet_webhook_event,
+    planet_list_response,
 )
 from .. import _compat
 
@@ -30,8 +32,14 @@ from .authentication_create_token_params import AuthenticationCreateTokenParams 
 # Rebuild the models that carry forward references only after every module is imported, so the
 # names their annotations mention are all bound by the time the model schema is built.
 if _compat.PYDANTIC_V1:
+    celestial_body.SatelliteOrbit.update_forward_refs()  # type: ignore
+    celestial_body.Satellite.update_forward_refs()  # type: ignore
     planet.Planet.update_forward_refs()  # type: ignore
     new_planet_webhook_event.NewPlanetWebhookEvent.update_forward_refs()  # type: ignore
+    planet_list_response.PlanetListResponse.update_forward_refs()  # type: ignore
 else:
+    celestial_body.SatelliteOrbit.model_rebuild(_parent_namespace_depth=0)
+    celestial_body.Satellite.model_rebuild(_parent_namespace_depth=0)
     planet.Planet.model_rebuild(_parent_namespace_depth=0)
     new_planet_webhook_event.NewPlanetWebhookEvent.model_rebuild(_parent_namespace_depth=0)
+    planet_list_response.PlanetListResponse.model_rebuild(_parent_namespace_depth=0)

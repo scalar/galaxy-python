@@ -19,6 +19,7 @@ __all__ = [
     "PlanetPhysicalPropertiesTemperature",
     "PlanetAtmosphere",
     "PlanetSatellite",
+    "PlanetSatelliteOrbit",
     "Satellite",
     "SatelliteOrbit",
 ]
@@ -50,6 +51,17 @@ class Satellite(TypedDict, total=False):
     orbit: SatelliteOrbit
 
 
+class PlanetSatelliteOrbit(TypedDict, total=False):
+    planet: PlanetParam
+    """A planet in the Scalar Galaxy"""
+
+    orbital_period: Annotated[float, PropertyInfo(alias="orbitalPeriod")]
+    """Orbital period in Earth days"""
+
+    distance: float
+    """Average distance from the planet in kilometers"""
+
+
 class PlanetSatellite(TypedDict, total=False):
     """Every satellite in the Scalar Galaxy"""
 
@@ -62,7 +74,7 @@ class PlanetSatellite(TypedDict, total=False):
 
     type: Literal["moon", "asteroid", "comet"]
 
-    orbit: SatelliteOrbit
+    orbit: PlanetSatelliteOrbit
 
 
 class PlanetAtmosphere(TypedDict, total=False):

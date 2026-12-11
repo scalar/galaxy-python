@@ -11,7 +11,14 @@ from .._utils import PropertyInfo
 
 from .user_param import UserParam
 
-__all__ = ["PlanetUpdateParams", "PhysicalProperties", "PhysicalPropertiesTemperature", "Atmosphere", "Satellite"]
+__all__ = [
+    "PlanetUpdateParams",
+    "PhysicalProperties",
+    "PhysicalPropertiesTemperature",
+    "Atmosphere",
+    "Satellite",
+    "SatelliteOrbit",
+]
 
 
 class PlanetUpdateParams(TypedDict, total=False):
@@ -47,6 +54,17 @@ class PlanetUpdateParams(TypedDict, total=False):
     """URL which gets invoked upon a failed operation"""
 
 
+class SatelliteOrbit(TypedDict, total=False):
+    planet: "PlanetParam"
+    """A planet in the Scalar Galaxy"""
+
+    orbital_period: Annotated[float, PropertyInfo(alias="orbitalPeriod")]
+    """Orbital period in Earth days"""
+
+    distance: float
+    """Average distance from the planet in kilometers"""
+
+
 class Satellite(TypedDict, total=False):
     """Every satellite in the Scalar Galaxy"""
 
@@ -59,7 +77,7 @@ class Satellite(TypedDict, total=False):
 
     type: Literal["moon", "asteroid", "comet"]
 
-    orbit: object
+    orbit: SatelliteOrbit
 
 
 class Atmosphere(TypedDict, total=False):
@@ -90,3 +108,6 @@ class PhysicalProperties(TypedDict, total=False):
     """Surface gravity in Earth g"""
 
     temperature: PhysicalPropertiesTemperature
+
+
+from .planet_param import PlanetParam

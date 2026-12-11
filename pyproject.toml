@@ -1,6 +1,6 @@
 [project]
 name = "scalar-galaxy"
-version = "0.4.0" # x-release-please-version
+version = "0.5.0" # x-release-please-version
 description = "The Scalar Galaxy is an example OpenAPI document to test OpenAPI tools and libraries. It's a fictional universe with fictional planets and fictional data."
 readme = "README.md"
 license = "Apache-2.0"
@@ -8,6 +8,14 @@ authors = [
   { name = "Scalar Galaxy" },
 ]
 requires-python = ">= 3.9"
+classifiers = [
+  "Typing :: Typed",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Operating System :: OS Independent",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
 dependencies = [
   "httpx>=0.23.0, <1",
   "pydantic>=1.9.0, <3",

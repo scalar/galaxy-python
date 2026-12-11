@@ -29,6 +29,7 @@ from typing import (
     Iterable,
     Iterator,
     Optional,
+    Sequence,
     Generator,
     AsyncIterator,
     cast,
@@ -95,6 +96,7 @@ from ._exceptions import (
     APIConnectionError,
     APIResponseValidationError,
 )
+from ._utils._logs import redact, redact_cut
 from ._utils._json import openapi_dumps
 
 log: logging.Logger = logging.getLogger(__name__)
@@ -453,6 +455,8 @@ class _BodyBuffer:
         self._limit, self._truncate = _body_limit(response, capped=capped)
         self._chunks: List[bytes] = []
         self._size = 0
+        # Whether the body was cut at the limit or the deadline, which the status error's message reads.
+        self.cut = False
 
     def add(self, pieces: Iterable[bytes]) -> bool:
         """Appends `pieces`; True once a truncated body is full and reading should stop.
@@ -465,6 +469,7 @@ class _BodyBuffer:
                 if not self._truncate:
                     raise _too_large(self._response, self._limit)
                 self._chunks.append(piece[: self._limit - self._size])
+                self.cut = True
                 return True
             self._size += len(piece)
             self._chunks.append(piece)
@@ -478,6 +483,21 @@ class _BodyBuffer:
     def content(self) -> bytes:
         """The body read, decoded and joined."""
         return b"".join(self._chunks)
+
+    def store(self) -> None:
+        """Hands the body read to the response, marking it when it was cut short (see `_body_was_cut`)."""
+        self._response._content = self.content()  # pyright: ignore[reportPrivateUsage]
+        if self.cut:
+            setattr(self._response, _BODY_CUT, True)
+
+
+# The attribute a response read short carries, so the status error masks its message as cut text.
+_BODY_CUT = "_sdk_body_cut"
+
+
+def _body_was_cut(response: httpx.Response) -> bool:
+    """Whether `response`'s error body was cut at its size limit or read deadline before it ended."""
+    return getattr(response, _BODY_CUT, False) is True
 
 
 def _read_body(response: httpx.Response, *, capped: bool, deadline: float | None) -> None:
@@ -499,6 +519,7 @@ def _read_body(response: httpx.Response, *, capped: bool, deadline: float | None
                     break
                 if deadline is not None and time.monotonic() > deadline:
                     if body.truncates:
+                        body.cut = True
                         break
                     raise httpx.ReadTimeout("Timed out reading the response body", request=response.request)
         else:
@@ -507,6 +528,7 @@ def _read_body(response: httpx.Response, *, capped: bool, deadline: float | None
                     break
                 if deadline is not None and time.monotonic() > deadline:
                     if body.truncates:
+                        body.cut = True
                         break
                     raise httpx.ReadTimeout("Timed out reading the response body", request=response.request)
             else:
@@ -517,7 +539,7 @@ def _read_body(response: httpx.Response, *, capped: bool, deadline: float | None
         raise decoding_error(response, exc) from exc
     finally:
         response.close()
-    response._content = body.content()  # pyright: ignore[reportPrivateUsage]
+    body.store()
 
 
 async def _aread_body(response: httpx.Response, *, capped: bool, deadline: float | None) -> None:
@@ -547,13 +569,14 @@ async def _aread_body(response: httpx.Response, *, capped: bool, deadline: float
             except TimeoutError as exc:
                 if not body.truncates:
                     raise httpx.ReadTimeout("Timed out reading the response body", request=response.request) from exc
+                body.cut = True
     except CodingRefused as exc:
         raise _BodyRefused(exc.message, request=response.request) from None
     except zlib.error as exc:
         raise decoding_error(response, exc) from exc
     finally:
         await response.aclose()
-    response._content = body.content()  # pyright: ignore[reportPrivateUsage]
+    body.store()
 
 
 @dataclass
@@ -582,11 +605,17 @@ def _merge_scheme_credentials(parts: List[SchemeCredentials]) -> SchemeCredentia
 
 @dataclass(frozen=True)
 class AuthLocations:
-    """The lower-cased header names, and the query and cookie names, the client's credentials use."""
+    """
+    The lower-cased header names, and the query and cookie names, the client's credentials use.
+
+    `scheme_headers` holds the same header names by the security scheme they belong to, keyed as
+    `_auth_by_scheme` is, so an operation's own check can tell whose header a caller left out.
+    """
 
     headers: frozenset[str] = frozenset()
     query: frozenset[str] = frozenset()
     cookies: frozenset[str] = frozenset()
+    scheme_headers: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -661,11 +690,13 @@ class PageInfo:
 
     @override
     def __repr__(self) -> str:
+        # Printed, so a next-page link a server returned shows without its userinfo or a credential
+        # query value, by the log's rule; `url`, `json` and `params` keep their real values.
         if self.url:
-            return f"{self.__class__.__name__}(url={self.url})"
+            return redact(f"{self.__class__.__name__}(url={self.url})")
         if self.json:
-            return f"{self.__class__.__name__}(json={self.json})"
-        return f"{self.__class__.__name__}(params={self.params})"
+            return redact(f"{self.__class__.__name__}(json={self.json})")
+        return redact(f"{self.__class__.__name__}(params={self.params})")
 
 
 class BasePage(GenericModel, Generic[_T]):
@@ -913,7 +944,8 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
     _client: _HttpxClientT
     _version: str
     _base_url: URL
-    max_retries: int
+    _max_retries: int
+    _max_retries_given: bool
     timeout: Union[float, Timeout, None]
     _strict_response_validation: bool
     _idempotency_header: str | None
@@ -925,14 +957,18 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
         version: str,
         base_url: str | URL,
         _strict_response_validation: bool,
-        max_retries: int = DEFAULT_MAX_RETRIES,
+        max_retries: int | NotGiven = not_given,
         timeout: float | Timeout | None = DEFAULT_TIMEOUT,
-        custom_headers: Mapping[str, str] | None = None,
+        custom_headers: Mapping[str, str | Omit] | None = None,
         custom_query: Mapping[str, object] | None = None,
     ) -> None:
         self._version = version
         self._base_url = self._enforce_trailing_slash(URL(base_url))
-        self.max_retries = max_retries
+        # Whether the caller chose the count rather than inheriting `DEFAULT_MAX_RETRIES`. A method with its
+        # own configured count defers to a chosen one, even one equal to the default (`max_retries=0` must
+        # disable retries when the default is already 0), so this is recorded rather than compared by value.
+        self._max_retries_given = is_given(max_retries)
+        self._max_retries = max_retries if is_given(max_retries) else DEFAULT_MAX_RETRIES
         self.timeout = timeout
         self._custom_headers = custom_headers or {}
         self._custom_query = custom_query or {}
@@ -942,8 +978,20 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
 
         if max_retries is None:  # pyright: ignore[reportUnnecessaryComparison]
             raise TypeError(
-                "max_retries cannot be None. If you want to disable retries, pass `0`; if you want unlimited retries, pass `math.inf` or a very high number; if you want the default behavior, pass `scalar_galaxy.DEFAULT_MAX_RETRIES`"
+                "max_retries cannot be None. If you want to disable retries, pass `0`; if you want unlimited retries, pass `math.inf` or a very high number; if you want the default behavior, leave it out"
             )
+
+    @property
+    def max_retries(self) -> int:
+        """Retries after the first attempt for every request, unless a request sets its own."""
+        return self._max_retries
+
+    @max_retries.setter
+    def max_retries(self, value: int) -> None:
+        # Assigning a count chooses it just as passing one does, so `copy` keeps it and a method's
+        # configured count defers to it.
+        self._max_retries = value
+        self._max_retries_given = True
 
     def _enforce_trailing_slash(self, url: URL) -> URL:
         if url.raw_path.endswith(b"/"):
@@ -969,6 +1017,10 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
                 err_msg = f"Error code: {response.status_code} - {body}"
             except Exception:
                 err_msg = err_text or f"Error code: {response.status_code}"
+            if _body_was_cut(response):
+                # A body cut at its limit or deadline can end inside a URL's userinfo, before the `@`
+                # the printed-URL rule masks up to; `APIError.__init__` masks the rest.
+                err_msg = redact_cut(err_msg)
 
         return self._make_status_error(err_msg, body=body, response=response)
 
@@ -1017,6 +1069,75 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
         """Where the client's credentials travel, configured or not."""
         return AuthLocations()
 
+    def _header_given(self, name: str, headers: Mapping[str, object], custom_headers: Mapping[str, object]) -> bool:
+        """
+        Whether the merged request `headers` carry a value for header `name`, or the caller left it out
+        on purpose (`_header_omitted`). Names match case-insensitively, as HTTP header names do.
+        """
+        lowered = name.lower()
+        return any(value for key, value in headers.items() if key.lower() == lowered) or self._header_omitted(
+            name, custom_headers
+        )
+
+    def _without_omitted(self, headers: dict[str, _T], custom_headers: Mapping[str, object]) -> dict[str, _T]:
+        """
+        `headers` with each credential header (`_auth_locations`) the caller decided on spelled the
+        caller's way only: gone when the caller left it out with `Omit()` (`_header_omitted`), and kept
+        only under the caller's spelling when the caller set it in another case than the SDK did.
+
+        `_merge_mappings` matches names exactly, so this is what lets
+        `default_headers={"authorization": Omit()}` remove a configured `Authorization`, and a call's
+        `{"authorization": "..."}` replace it rather than travel beside it. It reads credential headers
+        alone: the SDK writes `Omit()` placeholders of its own for an unset client option or header
+        argument, which must not remove a caller's value spelled another way.
+        """
+        credential_headers = self._auth_locations.headers
+        kept: dict[str, _T] = {}
+        for name, value in headers.items():
+            lowered = name.lower()
+            if lowered in credential_headers:
+                if self._header_omitted(name, custom_headers):
+                    continue
+                scope = self._deciding_headers(name, custom_headers)
+                # A spelling the caller did not write yields to the caller's, but only when the
+                # caller's value is on this request: a websocket connect never sends the client's
+                # `default_headers`, so their spelling must not remove the credential it does send.
+                if (
+                    scope is not None
+                    and name not in scope
+                    and any(key in headers for key in scope if key.lower() == lowered)
+                ):
+                    continue
+            kept[name] = value
+        return kept
+
+    def _deciding_headers(self, name: str, custom_headers: Mapping[str, object]) -> Mapping[str, object] | None:
+        """
+        The caller's headers that decide header `name`, matched case-insensitively: the call's own when
+        they name it, else the client's `default_headers` when those do, else `None`.
+        """
+        lowered = name.lower()
+        for scope in (custom_headers, self._custom_headers):
+            if any(key.lower() == lowered for key in scope):
+                return scope
+        return None
+
+    def _header_omitted(self, name: str, custom_headers: Mapping[str, object]) -> bool:
+        """
+        Whether the caller left header `name` out of the request with `Omit()`: in the call's own
+        headers, or, when those do not name it at all, in the client's `default_headers`
+        (`_deciding_headers`). A call that names the header decides for itself, so a real value there
+        wins over a client-wide `Omit()`.
+
+        Names match case-insensitively, and of several entries for one name the last wins, as it does
+        when the headers merge, so `copy(default_headers=...)` setting a real value replaces an `Omit()`.
+        """
+        scope = self._deciding_headers(name, custom_headers)
+        if scope is None:
+            return False
+        lowered = name.lower()
+        return isinstance([value for key, value in scope.items() if key.lower() == lowered][-1], Omit)
+
     def _credential_supplied(
         self,
         security: SecurityOptions,
@@ -1028,23 +1149,30 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
         """
         Whether the request already carries a credential the caller set some other way than a client
         option — the client's `default_headers` or `default_query`, or the call's `extra_headers` or
-        `extra_query` — or omits a credential header on purpose, as the client-wide check accepts.
+        `extra_query` — or omits on purpose (`_header_omitted`) the header of a scheme the operation
+        lists.
 
         A value `_select_auth` put on the request is the client's own partial credential, not the
         caller's, so it never counts: a half-configured alternative is refused unless the caller
-        supplies the rest.
+        supplies the rest. An omission counts only for the operation's own schemes: a client-wide
+        `{"Authorization": Omit()}` for a gateway that adds a bearer token says nothing about an
+        operation that needs an API key header, which is still refused before it is sent.
         """
         locations = self._auth_locations
         selected = self._select_auth(security)
         selected_headers = {name.lower(): value for name, value in selected.headers.items()}
+        operation_headers = {
+            name
+            for alternative in security
+            for scheme in alternative
+            for name in locations.scheme_headers.get(scheme, frozenset())
+        }
         return (
             any(
                 name.lower() in locations.headers and value and selected_headers.get(name.lower()) != value
                 for name, value in headers.items()
             )
-            or any(
-                name.lower() in locations.headers and isinstance(value, Omit) for name, value in custom_headers.items()
-            )
+            or any(self._header_omitted(name, custom_headers) for name in operation_headers)
             or any(
                 params.get(name) is not None and params.get(name) != selected.query.get(name)
                 for name in locations.query
@@ -1114,7 +1242,7 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
                 **self._select_auth(options.security).headers,
                 **self._custom_headers,
             }
-        headers_dict = _merge_mappings(default_headers, custom_headers)
+        headers_dict = self._without_omitted(_merge_mappings(default_headers, custom_headers), custom_headers)
         if options.security is None:
             # The client-wide check that some credential is configured.
             self._validate_headers(headers_dict, custom_headers, params, cookies)
@@ -1207,7 +1335,7 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
             log.debug("Request options: %s", dumped)
         kwargs: dict[str, Any] = {}
 
-        json_data = options.json_data
+        json_data = self._with_client_body_options(options)
         if options.extra_json is not None:
             if json_data is None:
                 json_data = cast(Body, options.extra_json)
@@ -1442,6 +1570,35 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
             **self._custom_query,
         }
 
+    @property
+    def _client_body_options(self) -> dict[str, str]:
+        """The client options sent as fields of a request body (`sendAsBodyParam`), by wire name.
+
+        Each value is the one the client resolved at construction: the argument, then its environment
+        variable, then its configured default. An option resolved to `None` is left out.
+        """
+        return {}
+
+    def _with_client_body_options(self, options: FinalRequestOptions) -> Body | None:
+        """The request's body with the client's body options added under its own fields.
+
+        Only a body the generated method marked (`body_option_reserved`: a JSON, form or multipart
+        body) takes them, and of those only one that is a mapping at runtime, so an array or scalar
+        JSON value is sent as it is. A field the call set wins, an explicit `None` included, so the
+        test is on the key; so does a reserved name (a multipart file part), set or not. The caller's
+        `extra_body` is merged over the result afterwards, so it wins over both.
+        """
+        json_data = options.json_data
+        reserved = options.body_option_reserved
+        if reserved is None or not is_mapping(json_data):
+            return json_data
+        added = {
+            name: value
+            for name, value in self._client_body_options.items()
+            if name not in json_data and name not in reserved
+        }
+        return {**added, **json_data} if added else json_data
+
     def _validate_headers(
         self,
         headers: Headers,  # noqa: ARG002
@@ -1457,8 +1614,9 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
 
     @property
     def user_agent(self) -> str:
-        # A literal rather than `self.__class__.__name__`, so the sync and async clients send the
-        # same product and a subclass cannot change it.
+        # A literal rather than `self.__class__.__name__`, so a subclass cannot change the product
+        # and the async client reads `<Name>Async` rather than its class name `Async<Name>`.
+        # `AsyncAPIClient` overrides this with that async product.
         return f"Galaxy/Python {self._version}"
 
     @property
@@ -1613,10 +1771,10 @@ class SyncAPIClient(BaseClient[httpx.Client, Stream[Any]]):
         *,
         version: str,
         base_url: str | URL,
-        max_retries: int = DEFAULT_MAX_RETRIES,
+        max_retries: int | NotGiven = not_given,
         timeout: float | Timeout | None | NotGiven = not_given,
         http_client: httpx.Client | None = None,
-        custom_headers: Mapping[str, str] | None = None,
+        custom_headers: Mapping[str, str | Omit] | None = None,
         custom_query: Mapping[str, object] | None = None,
         _strict_response_validation: bool,
         **kwargs: Any,
@@ -2266,10 +2424,10 @@ class AsyncAPIClient(BaseClient[httpx.AsyncClient, AsyncStream[Any]]):
         version: str,
         base_url: str | URL,
         _strict_response_validation: bool,
-        max_retries: int = DEFAULT_MAX_RETRIES,
+        max_retries: int | NotGiven = not_given,
         timeout: float | Timeout | None | NotGiven = not_given,
         http_client: httpx.AsyncClient | None = None,
-        custom_headers: Mapping[str, str] | None = None,
+        custom_headers: Mapping[str, str | Omit] | None = None,
         custom_query: Mapping[str, object] | None = None,
         **kwargs: Any,
     ) -> None:
@@ -2308,6 +2466,13 @@ class AsyncAPIClient(BaseClient[httpx.AsyncClient, AsyncStream[Any]]):
             # Used by generated `with_options(_extra_kwargs=...)` for HTTPX client configuration.
             **kwargs,
         )
+
+    @property
+    @override
+    def user_agent(self) -> str:
+        # The async client names itself (`<Name>Async/Python`), so a server can tell which client
+        # sent a request while both report the same SDK name; the sync client keeps `<Name>/Python`.
+        return f"GalaxyAsync/Python {self._version}"
 
     def is_closed(self) -> bool:
         return self._client.is_closed
@@ -2835,6 +3000,23 @@ class AsyncAPIClient(BaseClient[httpx.AsyncClient, AsyncStream[Any]]):
         return self._request_api_list(model, page, opts, cursor_config=cursor_config)
 
 
+def _check_max_retries(max_retries: int | NotGiven) -> None:
+    """Refuses a `None` retry count, as the client constructor does, before it reaches a retry loop."""
+    if max_retries is None:  # pyright: ignore[reportUnnecessaryComparison]
+        raise TypeError("max_retries cannot be None. If you want to disable retries, pass `0`")
+
+
+def _resolve_max_retries(client: BaseClient[Any, Any], max_retries: int | NotGiven) -> int:
+    """The retry count a call resolved (its own, or its operation's), else the client's; refuses `None`.
+
+    The one place the runtime helpers that send outside `make_request_options` (a signed upload's
+    transfer, a signed or requested URL's fetch) turn a call's `max_retries` into a count, so each
+    resolves it, and refuses a bad one, the way an ordinary request does.
+    """
+    _check_max_retries(max_retries)
+    return client.max_retries if isinstance(max_retries, NotGiven) else max_retries
+
+
 def make_request_options(
     *,
     query: Query | None = None,
@@ -2843,8 +3025,10 @@ def make_request_options(
     extra_body: Body | None = None,
     idempotency_key: str | None = None,
     timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    max_retries: int | NotGiven = not_given,
     post_parser: PostParser | NotGiven = not_given,
     security: SecurityOptions | None = None,
+    body_option_reserved: Sequence[str] | None = None,
 ) -> RequestOptions:
     """Create a dict of type RequestOptions without keys of NotGiven values."""
     options: RequestOptions = {}
@@ -2863,6 +3047,12 @@ def make_request_options(
     if not isinstance(timeout, NotGiven):
         options["timeout"] = timeout
 
+    # The call's own retry count, or the method's configured one; `FinalRequestOptions.get_max_retries`
+    # prefers it over the client's.
+    if is_given(max_retries):
+        _check_max_retries(max_retries)
+        options["max_retries"] = max_retries
+
     if idempotency_key is not None:
         options["idempotency_key"] = idempotency_key
 
@@ -2872,6 +3062,9 @@ def make_request_options(
 
     if security is not None:
         options["security"] = security
+
+    if body_option_reserved is not None:
+        options["body_option_reserved"] = body_option_reserved
 
     return options
 

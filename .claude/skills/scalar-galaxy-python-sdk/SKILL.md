@@ -79,5 +79,5 @@ except APIStatusError as err:
 
 ## Reference files
 
-- [README.md](../../../README.md) — full feature tour: client options, retries and timeouts, webhooks, logging.
+- [README.md](../../../README.md) — full feature tour: client options, retries and timeouts, webhooks, environments, file uploads, raw responses, undocumented requests, logging.
 - [api.md](../../../api.md) — complete catalogue of every operation with request and response types.
