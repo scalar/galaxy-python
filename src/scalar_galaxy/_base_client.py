@@ -96,6 +96,7 @@ from ._exceptions import (
     APIConnectionError,
     APIResponseValidationError,
 )
+from ._utils._logs import redact, redact_cut
 from ._utils._json import openapi_dumps
 
 log: logging.Logger = logging.getLogger(__name__)
@@ -454,6 +455,8 @@ class _BodyBuffer:
         self._limit, self._truncate = _body_limit(response, capped=capped)
         self._chunks: List[bytes] = []
         self._size = 0
+        # Whether the body was cut at the limit or the deadline, which the status error's message reads.
+        self.cut = False
 
     def add(self, pieces: Iterable[bytes]) -> bool:
         """Appends `pieces`; True once a truncated body is full and reading should stop.
@@ -466,6 +469,7 @@ class _BodyBuffer:
                 if not self._truncate:
                     raise _too_large(self._response, self._limit)
                 self._chunks.append(piece[: self._limit - self._size])
+                self.cut = True
                 return True
             self._size += len(piece)
             self._chunks.append(piece)
@@ -479,6 +483,21 @@ class _BodyBuffer:
     def content(self) -> bytes:
         """The body read, decoded and joined."""
         return b"".join(self._chunks)
+
+    def store(self) -> None:
+        """Hands the body read to the response, marking it when it was cut short (see `_body_was_cut`)."""
+        self._response._content = self.content()  # pyright: ignore[reportPrivateUsage]
+        if self.cut:
+            setattr(self._response, _BODY_CUT, True)
+
+
+# The attribute a response read short carries, so the status error masks its message as cut text.
+_BODY_CUT = "_sdk_body_cut"
+
+
+def _body_was_cut(response: httpx.Response) -> bool:
+    """Whether `response`'s error body was cut at its size limit or read deadline before it ended."""
+    return getattr(response, _BODY_CUT, False) is True
 
 
 def _read_body(response: httpx.Response, *, capped: bool, deadline: float | None) -> None:
@@ -500,6 +519,7 @@ def _read_body(response: httpx.Response, *, capped: bool, deadline: float | None
                     break
                 if deadline is not None and time.monotonic() > deadline:
                     if body.truncates:
+                        body.cut = True
                         break
                     raise httpx.ReadTimeout("Timed out reading the response body", request=response.request)
         else:
@@ -508,6 +528,7 @@ def _read_body(response: httpx.Response, *, capped: bool, deadline: float | None
                     break
                 if deadline is not None and time.monotonic() > deadline:
                     if body.truncates:
+                        body.cut = True
                         break
                     raise httpx.ReadTimeout("Timed out reading the response body", request=response.request)
             else:
@@ -518,7 +539,7 @@ def _read_body(response: httpx.Response, *, capped: bool, deadline: float | None
         raise decoding_error(response, exc) from exc
     finally:
         response.close()
-    response._content = body.content()  # pyright: ignore[reportPrivateUsage]
+    body.store()
 
 
 async def _aread_body(response: httpx.Response, *, capped: bool, deadline: float | None) -> None:
@@ -548,13 +569,14 @@ async def _aread_body(response: httpx.Response, *, capped: bool, deadline: float
             except TimeoutError as exc:
                 if not body.truncates:
                     raise httpx.ReadTimeout("Timed out reading the response body", request=response.request) from exc
+                body.cut = True
     except CodingRefused as exc:
         raise _BodyRefused(exc.message, request=response.request) from None
     except zlib.error as exc:
         raise decoding_error(response, exc) from exc
     finally:
         await response.aclose()
-    response._content = body.content()  # pyright: ignore[reportPrivateUsage]
+    body.store()
 
 
 @dataclass
@@ -668,11 +690,13 @@ class PageInfo:
 
     @override
     def __repr__(self) -> str:
+        # Printed, so a next-page link a server returned shows without its userinfo or a credential
+        # query value, by the log's rule; `url`, `json` and `params` keep their real values.
         if self.url:
-            return f"{self.__class__.__name__}(url={self.url})"
+            return redact(f"{self.__class__.__name__}(url={self.url})")
         if self.json:
-            return f"{self.__class__.__name__}(json={self.json})"
-        return f"{self.__class__.__name__}(params={self.params})"
+            return redact(f"{self.__class__.__name__}(json={self.json})")
+        return redact(f"{self.__class__.__name__}(params={self.params})")
 
 
 class BasePage(GenericModel, Generic[_T]):
@@ -993,6 +1017,10 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
                 err_msg = f"Error code: {response.status_code} - {body}"
             except Exception:
                 err_msg = err_text or f"Error code: {response.status_code}"
+            if _body_was_cut(response):
+                # A body cut at its limit or deadline can end inside a URL's userinfo, before the `@`
+                # the printed-URL rule masks up to; `APIError.__init__` masks the rest.
+                err_msg = redact_cut(err_msg)
 
         return self._make_status_error(err_msg, body=body, response=response)
 
@@ -2972,6 +3000,23 @@ class AsyncAPIClient(BaseClient[httpx.AsyncClient, AsyncStream[Any]]):
         return self._request_api_list(model, page, opts, cursor_config=cursor_config)
 
 
+def _check_max_retries(max_retries: int | NotGiven) -> None:
+    """Refuses a `None` retry count, as the client constructor does, before it reaches a retry loop."""
+    if max_retries is None:  # pyright: ignore[reportUnnecessaryComparison]
+        raise TypeError("max_retries cannot be None. If you want to disable retries, pass `0`")
+
+
+def _resolve_max_retries(client: BaseClient[Any, Any], max_retries: int | NotGiven) -> int:
+    """The retry count a call resolved (its own, or its operation's), else the client's; refuses `None`.
+
+    The one place the runtime helpers that send outside `make_request_options` (a signed upload's
+    transfer, a signed or requested URL's fetch) turn a call's `max_retries` into a count, so each
+    resolves it, and refuses a bad one, the way an ordinary request does.
+    """
+    _check_max_retries(max_retries)
+    return client.max_retries if isinstance(max_retries, NotGiven) else max_retries
+
+
 def make_request_options(
     *,
     query: Query | None = None,
@@ -3005,9 +3050,7 @@ def make_request_options(
     # The call's own retry count, or the method's configured one; `FinalRequestOptions.get_max_retries`
     # prefers it over the client's.
     if is_given(max_retries):
-        if max_retries is None:  # pyright: ignore[reportUnnecessaryComparison]
-            # Checked here as the client constructor checks it, rather than failing later in the retry loop.
-            raise TypeError("max_retries cannot be None. If you want to disable retries, pass `0`")
+        _check_max_retries(max_retries)
         options["max_retries"] = max_retries
 
     if idempotency_key is not None:
