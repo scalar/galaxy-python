@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.5.0](https://github.com/scalar/galaxy-python/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** 3 breaking changes to the SDK surface.
+    - response-shape `POST celestial-bodies→|Satellite.orbit` — untyped in before, typed in the other (review: direction-dependent; read the hunk)
+    - request-shape `POST planets.satellites[].orbit` — untyped in before, typed in the other (review: direction-dependent; read the hunk)
+    - request-shape `PUT planets/{p}.satellites[].orbit` — untyped in before, typed in the other (review: direction-dependent; read the hunk)
+
+### Features
+
+* **api:** update SDK surface (10 changes) ([1bd5bee](https://github.com/scalar/galaxy-python/commit/1bd5beeb6de351f2b26a27f2f305f211a031c064))
+* **api:** update SDK surface (9 changes) ([9b6f7a7](https://github.com/scalar/galaxy-python/commit/9b6f7a74ef8963feb9c8540203a1fe54af77adf1))
+
+
+### Chores
+
+* **api:** update generated SDK content ([6b74ebf](https://github.com/scalar/galaxy-python/commit/6b74ebfe5741d90c6ece4ec38e9cd04e77e5c149))
+* **api:** update generated SDK content ([f1021ed](https://github.com/scalar/galaxy-python/commit/f1021ed34e028076044910c4bc08c2af21b13a12))
+* **api:** update generated SDK content ([e06ca2b](https://github.com/scalar/galaxy-python/commit/e06ca2b1edb2ffc1d9a416c55a0473af9775be92))
+
 ## [0.4.0](https://github.com/scalar/galaxy-python/compare/v0.3.2...v0.4.0) (2026-11-25)
 
 
